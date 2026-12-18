@@ -21,7 +21,13 @@ app.get('/', (req, res) => {
 });
 
 
+
+
+
+
 app.use(globalErrorHandler);
+
+// Export the app for use in server.ts
 
 
 export default app;
