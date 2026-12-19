@@ -1,19 +1,45 @@
-export interface Department {
-  id: number;
-  name: string;
-}
+import { Schema, model, type InferSchemaType } from 'mongoose';
 
-export const departments: Department[] = [
-  { id: 1, name: 'Cardiology' },
-  { id: 2, name: 'Neurology' },
-  { id: 3, name: 'Orthopedics' },
-  { id: 4, name: 'Pediatrics' },
-  { id: 5, name: 'Dermatology' },
-  { id: 6, name: 'Gynecology' },
-  { id: 7, name: 'Oncology' },
-  { id: 8, name: 'ENT' },
-  { id: 9, name: 'Urology' },
-  { id: 10, name: 'General Medicine' },
-  { id: 11, name: 'Ophthalmology' },
-  { id: 12, name: 'Psychiatry' },
-];
+const departmentSchema = new Schema(
+  {
+    departmentCode: {
+      type: String,
+      required: [true, 'Department code is required'],
+      trim: true,
+      uppercase: true,
+      unique: true,
+    },
+    name: {
+      type: String,
+      required: [true, 'Department name is required'],
+      trim: true,
+    },
+    slug: {
+      type: String,
+      required: [true, 'Slug is required'],
+      trim: true,
+      lowercase: true,
+      unique: true,
+    },
+    description: {
+      type: String,
+      default: '',
+    },
+    icon: {
+      type: String,
+      default: '',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  },
+);
+
+export type Department = InferSchemaType<typeof departmentSchema>;
+
+export const DepartmentModel = model('Department', departmentSchema);
