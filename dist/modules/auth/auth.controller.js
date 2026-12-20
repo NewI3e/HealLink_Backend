@@ -1,10 +1,18 @@
+import { signAccessToken } from '../../utils/jwt.js';
 import { AuthService } from './auth.service.js';
 const register = async (req, res, next) => {
     try {
+        const user = await AuthService.register(req.body);
+        const token = signAccessToken({
+            userId: user._id.toString(),
+            email: String(user.email),
+            role: user.role,
+        });
         res.status(201).json({
             success: true,
             message: 'Account created successfully',
-            data: await AuthService.register(req.body),
+            token,
+            data: user,
         });
     }
     catch (error) {
@@ -13,10 +21,17 @@ const register = async (req, res, next) => {
 };
 const login = async (req, res, next) => {
     try {
+        const user = await AuthService.login(req.body);
+        const token = signAccessToken({
+            userId: user._id.toString(),
+            email: String(user.email),
+            role: user.role,
+        });
         res.status(200).json({
             success: true,
             message: 'Logged in successfully',
-            data: await AuthService.login(req.body),
+            token,
+            data: user,
         });
     }
     catch (error) {

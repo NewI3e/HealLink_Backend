@@ -3,6 +3,7 @@ import { AuthRoutes } from '../modules/auth/auth.routes.js';
 import { DepartmentRoutes } from '../modules/departments/department.routes.js';
 import { DoctorRoutes } from '../modules/doctors/doctor.routes.js';
 import { PaymentRoutes } from '../modules/payments/payment.routes.js';
+import { SlotRoutes } from '../modules/slots/slot.routes.js';
 import { UploadRoutes } from '../modules/uploads/upload.routes.js';
 import { UserRoutes } from '../modules/users/user.routes.js';
 
@@ -24,6 +25,10 @@ const moduleRoutes = [
   {
     path: '/payments',
     route: PaymentRoutes,
+  },
+  {
+    path: '/slots',
+    route: SlotRoutes,
   },
   {
     path: '/uploads',

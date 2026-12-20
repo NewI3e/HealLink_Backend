@@ -1,4 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
+import { signAccessToken } from '../../utils/jwt.js';
+import type { UserRole } from '../users/user.modeles.js';
 import { AuthService } from './auth.service.js';
 
 const register = async (
@@ -7,10 +9,18 @@ const register = async (
   next: NextFunction,
 ) => {
   try {
+    const user = await AuthService.register(req.body);
+    const token = signAccessToken({
+      userId: user._id.toString(),
+      email: String(user.email),
+      role: user.role as UserRole,
+    });
+
     res.status(201).json({
       success: true,
       message: 'Account created successfully',
-      data: await AuthService.register(req.body),
+      token,
+      data: user,
     });
   } catch (error) {
     next(error);
@@ -19,10 +29,18 @@ const register = async (
 
 const login = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = await AuthService.login(req.body);
+    const token = signAccessToken({
+      userId: user._id.toString(),
+      email: String(user.email),
+      role: user.role as UserRole,
+    });
+
     res.status(200).json({
       success: true,
       message: 'Logged in successfully',
-      data: await AuthService.login(req.body),
+      token,
+      data: user,
     });
   } catch (error) {
     next(error);

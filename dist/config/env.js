@@ -12,5 +12,7 @@ const env = {
     SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     IMGBB_API_KEY: process.env.IMGBB_API_KEY,
+    JWT_SECRET: process.env.JWT_SECRET || '',
+    JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
 };
 export default env;

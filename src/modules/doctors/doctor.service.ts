@@ -383,7 +383,16 @@ const getAllDoctors = async (
 
   if (typeof query.search === 'string' && query.search.trim()) {
     const pattern = new RegExp(escapeRegex(query.search.trim()), 'i');
+    const matchingUsers = await UserModel.find(
+      { name: pattern },
+      { _id: 1 },
+    ).lean();
+    const matchingUserIds = matchingUsers.map((user) => user._id);
+
     filter.$or = [
+      ...(matchingUserIds.length > 0
+        ? [{ userId: { $in: matchingUserIds } }]
+        : []),
       { departmentName: pattern },
       { specialty: pattern },
       { subSpecialties: pattern },
