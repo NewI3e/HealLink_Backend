@@ -3,6 +3,7 @@ import { UserController } from './user.controller.js';
 
 const router = Router();
 
+// User CRUD
 router.get('/', UserController.getAllUsers);
 router.post('/', UserController.createUser);
 router.get('/:id', UserController.getUserById);

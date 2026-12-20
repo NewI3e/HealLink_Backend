@@ -1,12 +1,18 @@
 import { Router } from 'express';
+import { AuthRoutes } from '../modules/auth/auth.routes.js';
 import { DepartmentRoutes } from '../modules/departments/department.routes.js';
 import { DoctorRoutes } from '../modules/doctors/doctor.routes.js';
 import { PaymentRoutes } from '../modules/payments/payment.routes.js';
+import { UploadRoutes } from '../modules/uploads/upload.routes.js';
 import { UserRoutes } from '../modules/users/user.routes.js';
 
 const router = Router();
 
 const moduleRoutes = [
+  {
+    path: '/auth',
+    route: AuthRoutes,
+  },
   {
     path: '/departments',
     route: DepartmentRoutes,
@@ -18,6 +24,10 @@ const moduleRoutes = [
   {
     path: '/payments',
     route: PaymentRoutes,
+  },
+  {
+    path: '/uploads',
+    route: UploadRoutes,
   },
   {
     path: '/users',

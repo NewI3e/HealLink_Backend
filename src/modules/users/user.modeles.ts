@@ -32,6 +32,11 @@ const userSchema = new Schema(
       trim: true,
       match: [EMAIL_REGEX, 'Please provide a valid email address'],
     },
+    // Set by Better Auth for Google sign-ins (and email verification later).
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
     // Null for Google-only accounts; hashed with bcrypt before saving.
     password: {
       type: String,

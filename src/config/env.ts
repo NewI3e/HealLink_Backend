@@ -13,6 +13,7 @@ interface EnvConfig {
   SSLCOMMERZ_STORE_PASSWORD?: string;
   SSLCOMMERZ_IS_LIVE: boolean;
   STRIPE_SECRET_KEY?: string;
+  IMGBB_API_KEY?: string;
 }
 const env: EnvConfig = {
   PORT: Number(process.env.PORT) || 5000,
@@ -26,5 +27,6 @@ const env: EnvConfig = {
   SSLCOMMERZ_STORE_PASSWORD: process.env.SSLCOMMERZ_STORE_PASSWORD,
   SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+  IMGBB_API_KEY: process.env.IMGBB_API_KEY,
 };
 export default env;

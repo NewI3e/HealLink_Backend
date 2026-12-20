@@ -1,0 +1,16 @@
+import dotenv from 'dotenv';
+dotenv.config();
+const env = {
+    PORT: Number(process.env.PORT) || 5000,
+    DATABASE_URL: process.env.DATABASE_URL,
+    NODE_ENV: process.env.NODE_ENV || 'development',
+    CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:3000',
+    SERVER_URL: process.env.SERVER_URL || 'http://localhost:5000',
+    PLATFORM_FEE_PERCENT: Number(process.env.PLATFORM_FEE_PERCENT) || 10,
+    SSLCOMMERZ_STORE_ID: process.env.SSLCOMMERZ_STORE_ID,
+    SSLCOMMERZ_STORE_PASSWORD: process.env.SSLCOMMERZ_STORE_PASSWORD,
+    SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    IMGBB_API_KEY: process.env.IMGBB_API_KEY,
+};
+export default env;
