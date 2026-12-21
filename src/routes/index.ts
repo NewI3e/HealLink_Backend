@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AdminRoutes } from '../modules/admin/admin.routes.js';
 import { AuthRoutes } from '../modules/auth/auth.routes.js';
 import { DepartmentRoutes } from '../modules/departments/department.routes.js';
 import { DoctorRoutes } from '../modules/doctors/doctor.routes.js';
@@ -10,6 +11,10 @@ import { UserRoutes } from '../modules/users/user.routes.js';
 const router = Router();
 
 const moduleRoutes = [
+  {
+    path: '/admin',
+    route: AdminRoutes,
+  },
   {
     path: '/auth',
     route: AuthRoutes,
