@@ -18,7 +18,7 @@ router.patch('/doctors/:id/verification', AdminController.updateDoctorVerificati
 router.get('/users', AdminController.getUsers);
 router.patch('/users/:id/role', AdminController.updateUserRoleOrStatus);
 
-// Transaction Audit (SSLCommerz / Stripe)
+// Transaction Audit (SSLCommerz)
 router.get('/transactions', AdminController.getTransactions);
 
 export const AdminRoutes = router;

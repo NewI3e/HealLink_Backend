@@ -55,6 +55,7 @@ const sessionExchange = async (
   try {
     const user = await AuthService.exchangeBetterAuthSession(
       req.body?.sessionToken,
+      req.body?.role,
     );
     const token = signAccessToken({
       userId: user._id.toString(),

@@ -5,7 +5,7 @@ import {
   type InferSchemaType,
 } from 'mongoose';
 
-export const PAYMENT_GATEWAYS = ['SSLCOMMERZ', 'STRIPE'] as const;
+export const PAYMENT_GATEWAYS = ['SSLCOMMERZ'] as const;
 export const PAYMENT_STATUSES = [
   'UNPAID',
   'PAID',

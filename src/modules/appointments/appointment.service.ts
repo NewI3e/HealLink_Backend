@@ -28,12 +28,15 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Statuses that still hold a slot / count as an active appointment. */
+/**
+ * Statuses that still hold a slot and block another booking.
+ * Completed visits release their slot once the prescription / consultation
+ * is finished, so the specialist can reuse it and patients can book it again.
+ */
 const ACTIVE_STATUSES: AppointmentStatus[] = [
   'PENDING',
   'CONFIRMED',
   'IN_PROGRESS',
-  'COMPLETED',
 ];
 
 const ALLOWED_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
@@ -71,6 +74,7 @@ export interface AppointmentListMeta {
 
 interface AppointmentPayload {
   slotId?: unknown;
+  mode?: unknown;
   symptoms?: unknown;
   notes?: unknown;
   patient?: unknown;
@@ -749,6 +753,10 @@ const createAppointment = async (
 
   const input = ensurePayload(payload);
   const slotId = ensureObjectId(input.slotId, 'slotId');
+  const requestedMode =
+    input.mode !== undefined && input.mode !== ''
+      ? resolveMode(input.mode, 'mode')
+      : null;
   const symptoms = resolveText(input.symptoms, 'symptoms', 1000);
   const notes = resolveText(input.notes, 'notes', 1000);
   const patient = await resolvePatientSnapshot(authUser, input.patient);
@@ -787,7 +795,7 @@ const createAppointment = async (
 
   const activeBooking = await AppointmentModel.findOne({
     slotId: slot._id,
-    status: { $ne: 'CANCELLED' },
+    status: { $in: ACTIVE_STATUSES },
   }).select('_id');
 
   if (activeBooking) {
@@ -849,7 +857,7 @@ const createAppointment = async (
       date: slot.date,
       startTime: slot.startTime,
       endTime: slot.endTime,
-      mode: slot.mode as AppointmentMode,
+      mode: requestedMode ?? (slot.mode as AppointmentMode),
       symptoms,
       notes,
       status: 'PENDING' as AppointmentStatus,
@@ -1021,7 +1029,8 @@ const applyStatusTransition = async (
 
   await appointment.save();
 
-  if (target === 'CANCELLED') {
+  // Cancelled and completed visits no longer occupy the consultation window.
+  if (target === 'CANCELLED' || target === 'COMPLETED') {
     await releaseSlotIfUnused(appointment.slotId);
   }
 
@@ -1100,21 +1109,32 @@ const updateAppointment = async (
   const touchesPatientFields =
     input.symptoms !== undefined ||
     input.notes !== undefined ||
-    input.patient !== undefined;
+    input.patient !== undefined ||
+    input.mode !== undefined;
 
   if (touchesPatientFields) {
     if (authUser.role === 'OPERATOR') {
       throw new AppError(
         403,
-        'Only the patient can edit symptoms, notes, or patient details',
+        'Only the patient can edit symptoms, notes, consultation mode, or patient details',
       );
     }
 
     if (authUser.role === 'USER' && appointment.status !== 'PENDING') {
       throw new AppError(
         400,
-        'Symptoms, notes, and patient details can only be edited while the appointment is PENDING',
+        'Symptoms, notes, consultation mode, and patient details can only be edited while the appointment is PENDING',
       );
+    }
+
+    if (input.mode !== undefined) {
+      if (appointment.paymentStatus !== 'UNPAID') {
+        throw new AppError(
+          400,
+          'Consultation mode can only be changed before payment is completed',
+        );
+      }
+      appointment.mode = resolveMode(input.mode, 'mode');
     }
 
     if (authUser.role === 'USER' && input.patient !== undefined) {
@@ -1293,7 +1313,23 @@ const upsertPrescription = async (
   appointment.fileUrl = fileUrl;
   appointment.issuedAt = issuedAt;
 
+  // Issuing a prescription concludes the clinical visit. Complete the
+  // appointment and release its consultation slot so it can be rebooked or
+  // managed again by the specialist.
+  const completesVisit =
+    appointment.status === 'CONFIRMED' || appointment.status === 'IN_PROGRESS';
+
+  if (completesVisit) {
+    appointment.status = 'COMPLETED';
+    appointment.attended = true;
+    appointment.expiresAt = null;
+  }
+
   await appointment.save();
+
+  if (appointment.status === 'COMPLETED') {
+    await releaseSlotIfUnused(appointment.slotId);
+  }
 
   await recordHistory(
     appointment._id.toString(),
@@ -1304,6 +1340,39 @@ const upsertPrescription = async (
   );
 
   return appointment;
+};
+
+const syncDoctorRating = async (
+  doctorId: AppointmentDocument['doctorId'],
+): Promise<void> => {
+  const stats = await AppointmentModel.aggregate<{
+    avg: number;
+    count: number;
+  }>([
+    {
+      $match: {
+        doctorId,
+        rating: { $gte: 1, $lte: 5 },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        avg: { $avg: '$rating' },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  await DoctorModel.updateOne(
+    { _id: doctorId },
+    {
+      $set: {
+        ratingAvg: roundMoney(stats[0]?.avg ?? 0),
+        ratingCount: stats[0]?.count ?? 0,
+      },
+    },
+  );
 };
 
 const submitReview = async (
@@ -1344,35 +1413,9 @@ const submitReview = async (
   appointment.comment = comment;
   await appointment.save();
 
-  // Keep the specialist's aggregate rating in sync for directory sorting.
-  const stats = await AppointmentModel.aggregate<{
-    avg: number;
-    count: number;
-  }>([
-    {
-      $match: {
-        doctorId: appointment.doctorId,
-        rating: { $gte: 1, $lte: 5 },
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        avg: { $avg: '$rating' },
-        count: { $sum: 1 },
-      },
-    },
-  ]);
-
-  await DoctorModel.updateOne(
-    { _id: appointment.doctorId },
-    {
-      $set: {
-        ratingAvg: roundMoney(stats[0]?.avg ?? rating),
-        ratingCount: stats[0]?.count ?? 1,
-      },
-    },
-  );
+  // Keep the specialist's aggregate rating in sync for directory sorting and
+  // the homepage "Featured Medical Specialists" section.
+  await syncDoctorRating(appointment.doctorId);
 
   await recordHistory(
     appointment._id.toString(),
@@ -1395,10 +1438,13 @@ const deleteAppointment = async (
 
   const appointment = await findAppointmentOrThrow(id);
   const slotId = appointment.slotId;
+  const doctorId = appointment.doctorId;
+  const hadReview = appointment.rating !== null || appointment.review !== null;
 
   await AppointmentHistoryModel.deleteMany({ appointmentId: appointment._id });
   await AppointmentModel.deleteOne({ _id: appointment._id });
   await releaseSlotIfUnused(slotId);
+  if (hadReview) await syncDoctorRating(doctorId);
 
   return appointment;
 };

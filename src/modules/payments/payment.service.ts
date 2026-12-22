@@ -98,7 +98,7 @@ const createPayment = async (
     ? String(input.gateway).trim().toUpperCase()
     : 'SSLCOMMERZ') as Gateway;
   if (!PAYMENT_GATEWAYS.includes(gateway)) {
-    throw new AppError(400, 'gateway must be SSLCOMMERZ or STRIPE');
+    throw new AppError(400, 'gateway must be SSLCOMMERZ');
   }
 
   const rawMethod = input.paymentMethod
@@ -109,9 +109,6 @@ const createPayment = async (
   );
   if (!paymentMethod) {
     throw new AppError(400, 'paymentMethod must be bKash, Card or Nagad');
-  }
-  if (gateway === 'STRIPE' && paymentMethod !== 'Card') {
-    throw new AppError(400, 'Stripe supports Card payments only');
   }
 
   // Patient, doctor, and payable amount are always derived from the stored
@@ -208,46 +205,27 @@ const createPayment = async (
   const callbackBase = getCallbackBaseUrl();
 
   try {
-    if (gateway === 'SSLCOMMERZ') {
-      const session = await PaymentGateway.createSslczSession({
-        appointmentId: String(appointmentId),
-        paymentId: String(payment._id),
-        transactionId,
-        amount,
-        currency,
-        successUrl: `${callbackBase}/success`,
-        failUrl: `${callbackBase}/fail`,
-        cancelUrl: `${callbackBase}/cancel`,
-        ipnUrl: `${callbackBase}/ipn`,
-        customerName,
-        customerEmail,
-        customerPhone,
-        customerAddress,
-        productName: `Doctor Appointment ${appointmentId}`,
-      });
-
-      payment.gatewayResponse = { session };
-      await payment.save();
-
-      return { payment, gatewayPageURL: session.gatewayPageUrl };
-    }
-
-    const session = await PaymentGateway.createStripeCheckoutSession({
-      paymentId: String(payment._id),
+    const session = await PaymentGateway.createSslczSession({
       appointmentId: String(appointmentId),
+      paymentId: String(payment._id),
       transactionId,
       amount,
       currency,
+      successUrl: `${callbackBase}/success`,
+      failUrl: `${callbackBase}/fail`,
+      cancelUrl: `${callbackBase}/cancel`,
+      ipnUrl: `${callbackBase}/ipn`,
+      customerName,
       customerEmail,
+      customerPhone,
+      customerAddress,
       productName: `Doctor Appointment ${appointmentId}`,
-      successUrl: `${callbackBase}/success?session_id={CHECKOUT_SESSION_ID}&transactionId=${transactionId}`,
-      cancelUrl: `${callbackBase}/cancel?transactionId=${transactionId}`,
     });
 
     payment.gatewayResponse = { session };
     await payment.save();
 
-    return { payment, gatewayPageURL: session.checkoutUrl };
+    return { payment, gatewayPageURL: session.gatewayPageUrl };
   } catch (error) {
     if (!(error instanceof AppError) || error.statusCode >= 500) {
       payment.status = 'FAILED';
@@ -435,109 +413,9 @@ const handleSslczCancel = async (
   };
 };
 
-const handleStripeSuccess = async (
-  sessionId: string,
-  transactionId?: string,
-): Promise<PaymentExecutionResult> => {
-  if (!sessionId) {
-    throw new AppError(400, 'session_id is required');
-  }
-
-  const payment = transactionId
-    ? await findPaymentByTransactionId(transactionId)
-    : await PaymentModel.findOne({
-        'gatewayResponse.session.sessionId': sessionId,
-      });
-
-  if (!payment) {
-    throw new AppError(404, 'Payment not found');
-  }
-
-  if (payment.status === 'PAID') {
-    return {
-      payment,
-      redirectUrl: buildClientRedirect('success', payment),
-    };
-  }
-
-  const session = await PaymentGateway.retrieveStripeSession(sessionId);
-  const metadata = (session.metadata || {}) as Record<string, string>;
-  const sessionTxnId = metadata.transactionId || String(session.client_reference_id || '');
-  const amountTotal = Number(session.amount_total);
-  const sessionCurrency = String(session.currency || '').toUpperCase();
-
-  const isValid =
-    session.payment_status === 'paid' &&
-    sessionTxnId === payment.transactionId &&
-    amountTotal === Math.round(payment.amount * 100) &&
-    sessionCurrency === payment.currency.toUpperCase();
-
-  payment.gatewayResponse = { session };
-
-  if (!isValid) {
-    payment.status = 'FAILED';
-    await payment.save();
-    await syncAppointmentPayment(payment);
-    return {
-      payment,
-      redirectUrl: buildClientRedirect(
-        'fail',
-        payment,
-        'Stripe payment was not completed',
-      ),
-    };
-  }
-
-  payment.status = 'PAID';
-  payment.paidAt = new Date();
-  await payment.save();
-  await syncAppointmentPayment(payment);
-
-  return {
-    payment,
-    redirectUrl: buildClientRedirect('success', payment),
-  };
-};
-
-const handleStripeCancel = async (
-  transactionId: string,
-): Promise<PaymentExecutionResult> => {
-  const payment = await findPaymentByTransactionId(transactionId);
-
-  if (payment.status === 'PAID') {
-    return {
-      payment,
-      redirectUrl: buildClientRedirect('success', payment),
-    };
-  }
-
-  payment.status = 'CANCELLED';
-  payment.gatewayResponse = {
-    ...(typeof payment.gatewayResponse === 'object' &&
-    payment.gatewayResponse !== null
-      ? (payment.gatewayResponse as Record<string, unknown>)
-      : {}),
-    cancelledAt: new Date().toISOString(),
-  };
-  await payment.save();
-
-  return {
-    payment,
-    redirectUrl: buildClientRedirect('cancel', payment, 'Payment cancelled'),
-  };
-};
-
 const handleCancel = async (
   payload: Record<string, unknown>,
 ): Promise<PaymentExecutionResult> => {
-  const transactionId = String(
-    payload.tran_id || payload.transactionId || '',
-  );
-  const payment = await findPaymentByTransactionId(transactionId);
-
-  if (payment.gateway === 'STRIPE') {
-    return handleStripeCancel(transactionId);
-  }
   return handleSslczCancel(payload);
 };
 
@@ -578,8 +456,6 @@ export const PaymentService = {
   handleSslczFail,
   handleSslczCancel,
   handleSslczIpn,
-  handleStripeSuccess,
-  handleStripeCancel,
   handleCancel,
   getAllPayments,
   getPaymentByTransactionId,

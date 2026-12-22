@@ -1,2 +1,7 @@
 .env
+<<<<<<< HEAD
 .env
+=======
+.env.*
+!.env.example
+>>>>>>> 5637624 (Remove environment file from tracking)

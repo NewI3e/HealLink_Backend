@@ -798,6 +798,29 @@ const upsertPrescription = async (authUser, id, payload) => {
     await recordHistory(appointment._id.toString(), appointment.status, isUpdate ? 'Prescription updated' : 'Prescription issued', authUser.id, authUser.role);
     return appointment;
 };
+const syncDoctorRating = async (doctorId) => {
+    const stats = await AppointmentModel.aggregate([
+        {
+            $match: {
+                doctorId,
+                rating: { $gte: 1, $lte: 5 },
+            },
+        },
+        {
+            $group: {
+                _id: null,
+                avg: { $avg: '$rating' },
+                count: { $sum: 1 },
+            },
+        },
+    ]);
+    await DoctorModel.updateOne({ _id: doctorId }, {
+        $set: {
+            ratingAvg: roundMoney(stats[0]?.avg ?? 0),
+            ratingCount: stats[0]?.count ?? 0,
+        },
+    });
+};
 const submitReview = async (authUser, id, payload) => {
     if (authUser.role !== 'USER') {
         throw new AppError(403, 'Only patients can review consultations');
@@ -819,28 +842,9 @@ const submitReview = async (authUser, id, payload) => {
     appointment.rating = rating;
     appointment.comment = comment;
     await appointment.save();
-    // Keep the specialist's aggregate rating in sync for directory sorting.
-    const stats = await AppointmentModel.aggregate([
-        {
-            $match: {
-                doctorId: appointment.doctorId,
-                rating: { $gte: 1, $lte: 5 },
-            },
-        },
-        {
-            $group: {
-                _id: null,
-                avg: { $avg: '$rating' },
-                count: { $sum: 1 },
-            },
-        },
-    ]);
-    await DoctorModel.updateOne({ _id: appointment.doctorId }, {
-        $set: {
-            ratingAvg: roundMoney(stats[0]?.avg ?? rating),
-            ratingCount: stats[0]?.count ?? 1,
-        },
-    });
+    // Keep the specialist's aggregate rating in sync for directory sorting and
+    // the homepage "Featured Medical Specialists" section.
+    await syncDoctorRating(appointment.doctorId);
     await recordHistory(appointment._id.toString(), 'COMPLETED', `Review submitted (${rating}/5)`, authUser.id, 'USER');
     return appointment;
 };
@@ -850,9 +854,13 @@ const deleteAppointment = async (authUser, id) => {
     }
     const appointment = await findAppointmentOrThrow(id);
     const slotId = appointment.slotId;
+    const doctorId = appointment.doctorId;
+    const hadReview = appointment.rating !== null || appointment.review !== null;
     await AppointmentHistoryModel.deleteMany({ appointmentId: appointment._id });
     await AppointmentModel.deleteOne({ _id: appointment._id });
     await releaseSlotIfUnused(slotId);
+    if (hadReview)
+        await syncDoctorRating(doctorId);
     return appointment;
 };
 /**

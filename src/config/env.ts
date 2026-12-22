@@ -13,7 +13,6 @@ interface EnvConfig {
   SSLCOMMERZ_STORE_ID?: string;
   SSLCOMMERZ_STORE_PASSWORD?: string;
   SSLCOMMERZ_IS_LIVE: boolean;
-  STRIPE_SECRET_KEY?: string;
   IMGBB_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL: string;
@@ -33,7 +32,6 @@ const env: EnvConfig = {
   SSLCOMMERZ_STORE_ID: process.env.SSLCOMMERZ_STORE_ID,
   SSLCOMMERZ_STORE_PASSWORD: process.env.SSLCOMMERZ_STORE_PASSWORD,
   SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',
-  STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
   IMGBB_API_KEY: process.env.IMGBB_API_KEY,
   // The AI key/model are named `Gemini_API_KEY` and `Model_NAME` in .env.
   GEMINI_API_KEY: process.env.Gemini_API_KEY?.trim(),
