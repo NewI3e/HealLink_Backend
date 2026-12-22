@@ -1,4 +1,5 @@
 import env from '../../config/env.js';
+import AppError from '../../errors/AppError.js';
 import { PaymentService } from './payment.service.js';
 const redirectToClientFailure = (res, message) => {
     const url = new URL('/payment/fail', `${env.CLIENT_URL.replace(/\/$/, '')}/`);
@@ -11,7 +12,10 @@ const getPayload = (req) => ({
 });
 const initiatePayment = async (req, res, next) => {
     try {
-        const result = await PaymentService.createPayment(req.body);
+        if (!req.authUser) {
+            throw new AppError(401, 'Authentication token is required');
+        }
+        const result = await PaymentService.createPayment(req.body, req.authUser);
         res.status(201).json({
             success: true,
             data: {

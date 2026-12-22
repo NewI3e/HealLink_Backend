@@ -3,7 +3,23 @@ import { Types, isValidObjectId } from 'mongoose';
 import AppError from '../../errors/AppError.js';
 import env from '../../config/env.js';
 import { PAYMENT_GATEWAYS, PAYMENT_METHODS, PAYMENT_STATUSES, PaymentModel, } from './payment.modeles.js';
+import { AppointmentService } from '../appointments/appointment.service.js';
 import { PaymentGateway } from './payment.gateway.js';
+// Keep the linked appointment's payment status (and auto-confirmation on
+// successful payment) in sync. Never let a sync failure break payment flows.
+const syncAppointmentPayment = async (payment) => {
+    try {
+        if (payment.status === 'PAID') {
+            await AppointmentService.applyPaymentResult(payment.appointmentId, 'PAID');
+        }
+        else if (payment.status === 'FAILED') {
+            await AppointmentService.applyPaymentResult(payment.appointmentId, 'FAILED');
+        }
+    }
+    catch (error) {
+        console.error('Failed to sync appointment payment status:', error);
+    }
+};
 const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const generateTransactionId = () => `TXN-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 const getCallbackBaseUrl = () => `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/payments`;
@@ -23,34 +39,58 @@ const assertObjectId = (value, field) => {
     }
     return new Types.ObjectId(String(value));
 };
-const createPayment = async (input) => {
-    const gateway = input.gateway || 'SSLCOMMERZ';
+const createPayment = async (input, authUser) => {
+    if (!input ||
+        typeof input !== 'object' ||
+        typeof input.appointmentId !== 'string' ||
+        !input.appointmentId.trim()) {
+        throw new AppError(400, 'appointmentId is required');
+    }
+    const gateway = (input.gateway
+        ? String(input.gateway).trim().toUpperCase()
+        : 'SSLCOMMERZ');
     if (!PAYMENT_GATEWAYS.includes(gateway)) {
         throw new AppError(400, 'gateway must be SSLCOMMERZ or STRIPE');
     }
-    const appointmentId = assertObjectId(input.appointmentId, 'appointmentId');
-    const patientId = assertObjectId(input.patientId, 'patientId');
-    const doctorId = assertObjectId(input.doctorId, 'doctorId');
-    const amount = roundMoney(Number(input.amount));
-    if (!Number.isFinite(amount) || amount <= 0) {
-        throw new AppError(400, 'amount must be a positive number');
-    }
-    const feePercent = Math.min(Math.max(env.PLATFORM_FEE_PERCENT, 0), 100);
-    const platformFee = roundMoney((amount * feePercent) / 100);
-    const doctorEarning = roundMoney(amount - platformFee);
-    const paymentMethod = input.paymentMethod || 'Card';
-    if (!PAYMENT_METHODS.includes(paymentMethod)) {
+    const rawMethod = input.paymentMethod
+        ? String(input.paymentMethod).trim()
+        : 'Card';
+    const paymentMethod = PAYMENT_METHODS.find((method) => method.toLowerCase() === rawMethod.toLowerCase());
+    if (!paymentMethod) {
         throw new AppError(400, 'paymentMethod must be bKash, Card or Nagad');
     }
     if (gateway === 'STRIPE' && paymentMethod !== 'Card') {
         throw new AppError(400, 'Stripe supports Card payments only');
     }
+    // Patient, doctor, and payable amount are always derived from the stored
+    // appointment — never trusted from the request body.
+    const appointmentId = assertObjectId(input.appointmentId, 'appointmentId');
+    const appointment = await AppointmentService.getAppointmentById(authUser, appointmentId.toString());
+    if (appointment.patientId.toString() !== authUser.id) {
+        throw new AppError(403, 'You can only pay for your own appointments');
+    }
+    if (appointment.paymentStatus === 'PAID') {
+        throw new AppError(409, 'This appointment has already been paid');
+    }
+    if (appointment.paymentStatus === 'REFUNDED' ||
+        appointment.status === 'CANCELLED' ||
+        appointment.status === 'COMPLETED') {
+        throw new AppError(400, 'This appointment can no longer be paid');
+    }
+    const amount = roundMoney(Number(appointment.totalPayable));
+    if (!Number.isFinite(amount) || amount <= 0) {
+        throw new AppError(400, 'Appointment payable amount is invalid');
+    }
+    const patientId = appointment.patientId;
+    const doctorId = appointment.doctorId;
+    const platformFee = roundMoney(Math.min(Math.max(Number(appointment.platformFee) || 0, 0), amount));
+    const doctorEarning = roundMoney(amount - platformFee);
     const currency = (input.currency || 'BDT').toUpperCase();
-    const customer = input.customer || {};
-    const customerName = customer.name?.trim() || 'Patient';
-    const customerEmail = customer.email?.trim() || 'patient@example.com';
-    const customerPhone = customer.phone?.trim() || '01700000000';
-    const customerAddress = customer.address?.trim() || 'N/A';
+    const customerName = String(appointment.patient?.name || authUser.name || '').trim() || 'Patient';
+    const customerEmail = String(appointment.patient?.email || authUser.email || '').trim() ||
+        'patient@example.com';
+    const customerPhone = String(appointment.patient?.phone || '').trim() || '01700000000';
+    const customerAddress = String(appointment.patient?.address || '').trim() || 'N/A';
     const existing = await PaymentModel.findOne({ appointmentId });
     if (existing && existing.status === 'PAID') {
         throw new AppError(409, 'Payment for this appointment has already been completed');
@@ -134,6 +174,7 @@ const createPayment = async (input) => {
                 error: error instanceof Error ? error.message : 'Gateway error',
             };
             await payment.save();
+            await syncAppointmentPayment(payment);
         }
         throw error;
     }
@@ -164,11 +205,15 @@ const markSslczPaidIfValid = async (payment, callback, valId) => {
     payment.gatewayResponse = { callback, validation };
     if (!isValid) {
         payment.status = 'FAILED';
-        return payment.save();
+        const failed = await payment.save();
+        await syncAppointmentPayment(failed);
+        return failed;
     }
     payment.status = 'PAID';
     payment.paidAt = new Date();
-    return payment.save();
+    const paid = await payment.save();
+    await syncAppointmentPayment(paid);
+    return paid;
 };
 const handleSslczSuccess = async (payload) => {
     const transactionId = String(payload.tran_id || payload.transactionId || '');
@@ -184,6 +229,7 @@ const handleSslczSuccess = async (payload) => {
         payment.status = 'FAILED';
         payment.gatewayResponse = { callback: payload, error: 'Missing val_id' };
         await payment.save();
+        await syncAppointmentPayment(payment);
         return {
             payment,
             redirectUrl: buildClientRedirect('fail', payment, 'Missing payment validation id'),
@@ -225,6 +271,7 @@ const handleSslczFail = async (payload) => {
     payment.status = 'FAILED';
     payment.gatewayResponse = { callback: payload };
     await payment.save();
+    await syncAppointmentPayment(payment);
     const reason = String(payload.failedreason || payload.error || 'Payment failed');
     return {
         payment,
@@ -279,6 +326,7 @@ const handleStripeSuccess = async (sessionId, transactionId) => {
     if (!isValid) {
         payment.status = 'FAILED';
         await payment.save();
+        await syncAppointmentPayment(payment);
         return {
             payment,
             redirectUrl: buildClientRedirect('fail', payment, 'Stripe payment was not completed'),
@@ -287,6 +335,7 @@ const handleStripeSuccess = async (sessionId, transactionId) => {
     payment.status = 'PAID';
     payment.paidAt = new Date();
     await payment.save();
+    await syncAppointmentPayment(payment);
     return {
         payment,
         redirectUrl: buildClientRedirect('success', payment),

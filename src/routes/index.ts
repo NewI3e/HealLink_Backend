@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { AdminRoutes } from '../modules/admin/admin.routes.js';
+import { AiRoutes } from '../modules/ai/ai.routes.js';
 import { AppointmentRoutes } from '../modules/appointments/appointment.routes.js';
 import { AuthRoutes } from '../modules/auth/auth.routes.js';
 import { DepartmentRoutes } from '../modules/departments/department.routes.js';
@@ -15,6 +16,10 @@ const moduleRoutes = [
   {
     path: '/admin',
     route: AdminRoutes,
+  },
+  {
+    path: '/ai',
+    route: AiRoutes,
   },
   {
     path: '/appointments',

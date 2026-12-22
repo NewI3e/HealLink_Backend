@@ -15,6 +15,8 @@ interface EnvConfig {
   SSLCOMMERZ_IS_LIVE: boolean;
   STRIPE_SECRET_KEY?: string;
   IMGBB_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL: string;
   JWT_SECRET: string;
   JWT_EXPIRES_IN: string;
 }
@@ -33,6 +35,10 @@ const env: EnvConfig = {
   SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
   IMGBB_API_KEY: process.env.IMGBB_API_KEY,
+  // The AI key/model are named `Gemini_API_KEY` and `Model_NAME` in .env.
+  GEMINI_API_KEY: process.env.Gemini_API_KEY?.trim(),
+  GEMINI_MODEL:
+    process.env.Model_NAME?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
   JWT_SECRET: process.env.JWT_SECRET || '',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
 };

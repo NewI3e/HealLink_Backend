@@ -410,7 +410,7 @@ const getTransactions = async (query = {}) => {
         doctorIds.length > 0
             ? DoctorModel.find({ _id: { $in: doctorIds } })
                 .populate('userId', 'name email')
-                .select('userId departmentName specialty clinic.name')
+                .select('userId departmentName specialty registrationNo clinic.name')
                 .lean()
             : [],
     ]);
@@ -432,6 +432,7 @@ const getTransactions = async (query = {}) => {
                     _id: doctor._id,
                     name: doctorUser?.name ?? null,
                     specialty: doctor.departmentName || doctor.specialty,
+                    registrationNo: doctor.registrationNo ?? '',
                     clinicName: doctor.clinic?.name ?? '',
                 }
                 : null,
