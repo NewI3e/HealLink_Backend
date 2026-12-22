@@ -47,7 +47,34 @@ const login = async (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
+const sessionExchange = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const user = await AuthService.exchangeBetterAuthSession(
+      req.body?.sessionToken,
+    );
+    const token = signAccessToken({
+      userId: user._id.toString(),
+      email: String(user.email),
+      role: user.role as UserRole,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Session exchanged successfully',
+      token,
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const AuthController = {
   register,
   login,
+  sessionExchange,
 };

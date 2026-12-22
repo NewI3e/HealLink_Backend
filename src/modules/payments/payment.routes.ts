@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAuth } from '../../middleware/auth.js';
 import { PaymentController } from './payment.controller.js';
 
 const router = Router();
@@ -6,12 +7,14 @@ const router = Router();
 // ---------------------------------------------------------------------------
 // 1. START PAYMENT
 // POST /api/v1/payments/initiate
-// Body: { appointmentId, patientId, doctorId, amount, gateway?, paymentMethod?, customer? }
+// Body: { appointmentId, gateway?, paymentMethod? }
+// Requires the signed-in patient (USER). Patient, doctor, and amount are
+// derived from the stored appointment.
 // Creates a Payment record (status UNPAID) and opens a session with
 // SSLCommerz (sandbox/live) or Stripe Checkout.
 // Returns: { payment, gatewayPageURL } -> redirect the user to gatewayPageURL.
 // ---------------------------------------------------------------------------
-router.post('/initiate', PaymentController.initiatePayment);
+router.post('/initiate', requireAuth('USER'), PaymentController.initiatePayment);
 
 // ---------------------------------------------------------------------------
 // 2. GATEWAY CALLBACK: SUCCESS

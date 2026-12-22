@@ -1,6 +1,6 @@
 import AppError from '../../errors/AppError.js';
 import { UserService, type CreateUserInput } from '../users/user.service.js';
-import type { UserDocument } from '../users/user.modeles.js';
+import { UserModel, type UserDocument } from '../users/user.modeles.js';
 
 export type RegisterInput = Omit<
   CreateUserInput,
@@ -78,7 +78,48 @@ const login = async (payload: LoginInput): Promise<UserDocument> => {
   return user;
 };
 
+const exchangeBetterAuthSession = async (
+  sessionToken: unknown,
+): Promise<UserDocument> => {
+  if (typeof sessionToken !== 'string' || !sessionToken.trim()) {
+    throw new AppError(400, 'Session token is required');
+  }
+
+  const db = UserModel.db.db;
+  if (!db) {
+    throw new AppError(500, 'Database connection is not ready');
+  }
+
+  const session = await db.collection('sessions').findOne<{
+    userId?: unknown;
+    expiresAt?: Date | string;
+  }>({ token: sessionToken.trim() });
+
+  if (!session || !session.userId) {
+    throw new AppError(401, 'Invalid or expired session');
+  }
+
+  if (session.expiresAt && new Date(session.expiresAt) <= new Date()) {
+    throw new AppError(401, 'Session has expired');
+  }
+
+  const user = await UserModel.findById(session.userId);
+  if (!user) {
+    throw new AppError(401, 'Account associated with this session not found');
+  }
+
+  if (user.status === 'SUSPENDED') {
+    throw new AppError(
+      403,
+      'Your account has been suspended. Please contact HealLink support.',
+    );
+  }
+
+  return user;
+};
+
 export const AuthService = {
   register,
   login,
+  exchangeBetterAuthSession,
 };

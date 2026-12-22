@@ -9,6 +9,7 @@ interface EnvConfig {
   CLIENT_URL: string;
   SERVER_URL: string;
   PLATFORM_FEE_PERCENT: number;
+  APPOINTMENT_HOLD_MINUTES: number;
   SSLCOMMERZ_STORE_ID?: string;
   SSLCOMMERZ_STORE_PASSWORD?: string;
   SSLCOMMERZ_IS_LIVE: boolean;
@@ -25,6 +26,8 @@ const env: EnvConfig = {
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:3000',
   SERVER_URL: process.env.SERVER_URL || 'http://localhost:5000',
   PLATFORM_FEE_PERCENT: Number(process.env.PLATFORM_FEE_PERCENT) || 10,
+  APPOINTMENT_HOLD_MINUTES:
+    Number(process.env.APPOINTMENT_HOLD_MINUTES) || 30,
   SSLCOMMERZ_STORE_ID: process.env.SSLCOMMERZ_STORE_ID,
   SSLCOMMERZ_STORE_PASSWORD: process.env.SSLCOMMERZ_STORE_PASSWORD,
   SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === 'true',

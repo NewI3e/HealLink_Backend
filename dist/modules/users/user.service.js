@@ -229,6 +229,16 @@ const deleteUser = async (id) => {
     if (!user) {
         throw new AppError(404, 'User not found');
     }
+    // Clean up Better Auth sessions and linked OAuth accounts so re-registering
+    // with Google later does not fail with `unable_to_link_account`.
+    const db = UserModel.db.db;
+    if (db) {
+        const userIdFilter = { userId: { $in: [user._id, user._id.toString()] } };
+        await Promise.all([
+            db.collection('accounts').deleteMany(userIdFilter),
+            db.collection('sessions').deleteMany(userIdFilter),
+        ]);
+    }
     return user;
 };
 const addSavedDoctor = async (userId, doctorId) => {
