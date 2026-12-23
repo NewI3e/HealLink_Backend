@@ -9,7 +9,7 @@ const router = Router();
 // Requires the signed-in patient (USER). Patient, doctor, and amount are
 // derived from the stored appointment.
 // Creates a Payment record (status UNPAID) and opens a session with
-// SSLCommerz (sandbox/live) or Stripe Checkout.
+// SSLCommerz (sandbox/live).
 // Returns: { payment, gatewayPageURL } -> redirect the user to gatewayPageURL.
 // ---------------------------------------------------------------------------
 router.post('/initiate', requireAuth('USER'), PaymentController.initiatePayment);
@@ -17,7 +17,7 @@ router.post('/initiate', requireAuth('USER'), PaymentController.initiatePayment)
 // 2. GATEWAY CALLBACK: SUCCESS
 // GET/POST /api/v1/payments/success
 // SSLCommerz redirects here after a successful payment (POST).
-// Stripe redirects here with ?session_id=...&transactionId=... (GET).
+// SSLCommerz redirects/POSTs here after a successful checkout.
 // Verifies the payment with the gateway, marks the record PAID + paidAt,
 // then redirects the browser to: CLIENT_URL/payment/success
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ router.get('/fail', PaymentController.handleFail);
 // 4. GATEWAY CALLBACK: CANCEL
 // GET/POST /api/v1/payments/cancel
 // SSLCommerz redirects here when the user cancels on the gateway page.
-// Stripe redirects here with ?transactionId=... when checkout is cancelled.
+// SSLCommerz redirects/POSTs here when checkout is cancelled.
 // Marks the record CANCELLED (unless already PAID), then redirects to:
 // CLIENT_URL/payment/cancel
 // ---------------------------------------------------------------------------

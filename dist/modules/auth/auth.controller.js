@@ -40,7 +40,7 @@ const login = async (req, res, next) => {
 };
 const sessionExchange = async (req, res, next) => {
     try {
-        const user = await AuthService.exchangeBetterAuthSession(req.body?.sessionToken);
+        const user = await AuthService.exchangeBetterAuthSession(req.body?.sessionToken, req.body?.role);
         const token = signAccessToken({
             userId: user._id.toString(),
             email: String(user.email),

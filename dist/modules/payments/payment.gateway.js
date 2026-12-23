@@ -2,7 +2,6 @@ import AppError from '../../errors/AppError.js';
 import env from '../../config/env.js';
 const SSLCOMMERZ_SANDBOX_BASE = 'https://sandbox.sslcommerz.com';
 const SSLCOMMERZ_LIVE_BASE = 'https://securepay.sslcommerz.com';
-const STRIPE_API_BASE = 'https://api.stripe.com/v1';
 const getSslczBaseUrl = () => env.SSLCOMMERZ_IS_LIVE ? SSLCOMMERZ_LIVE_BASE : SSLCOMMERZ_SANDBOX_BASE;
 const getSslczCredentials = () => {
     if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASSWORD) {
@@ -70,65 +69,7 @@ const validateSslczPayment = async (valId) => {
     }
     return data;
 };
-const getStripeSecretKey = () => {
-    if (!env.STRIPE_SECRET_KEY) {
-        throw new AppError(503, 'Stripe is not configured. Set STRIPE_SECRET_KEY in .env');
-    }
-    return env.STRIPE_SECRET_KEY;
-};
-const stripeRequest = async (path, init = {}) => {
-    const secretKey = getStripeSecretKey();
-    const response = await fetch(`${STRIPE_API_BASE}${path}`, {
-        ...init,
-        headers: {
-            Authorization: `Basic ${Buffer.from(`${secretKey}:`).toString('base64')}`,
-            ...(init.headers || {}),
-        },
-    });
-    const data = (await response.json());
-    if (!response.ok) {
-        const error = data.error;
-        throw new AppError(502, error?.message ||
-            `Stripe request failed (status ${response.status})`);
-    }
-    return data;
-};
-const createStripeCheckoutSession = async (params) => {
-    const body = new URLSearchParams({
-        mode: 'payment',
-        success_url: params.successUrl,
-        cancel_url: params.cancelUrl,
-        client_reference_id: params.transactionId,
-        customer_email: params.customerEmail,
-        'line_items[0][price_data][currency]': params.currency.toLowerCase(),
-        'line_items[0][price_data][product_data][name]': params.productName,
-        'line_items[0][price_data][unit_amount]': String(Math.round(params.amount * 100)),
-        'line_items[0][quantity]': '1',
-        'payment_method_types[0]': 'card',
-        'metadata[paymentId]': params.paymentId,
-        'metadata[appointmentId]': params.appointmentId,
-        'metadata[transactionId]': params.transactionId,
-    });
-    const data = await stripeRequest('/checkout/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-    });
-    if (!data.url || !data.id) {
-        throw new AppError(502, 'Stripe did not return a checkout URL');
-    }
-    return {
-        checkoutUrl: String(data.url),
-        sessionId: String(data.id),
-        raw: data,
-    };
-};
-const retrieveStripeSession = async (sessionId) => {
-    return stripeRequest(`/checkout/sessions/${encodeURIComponent(sessionId)}`);
-};
 export const PaymentGateway = {
     createSslczSession,
     validateSslczPayment,
-    createStripeCheckoutSession,
-    retrieveStripeSession,
 };

@@ -44,7 +44,8 @@ const login = async (payload) => {
     }
     return user;
 };
-const exchangeBetterAuthSession = async (sessionToken) => {
+const OAUTH_ROLE_UPGRADE_WINDOW_MS = 10 * 60 * 1000;
+const exchangeBetterAuthSession = async (sessionToken, requestedRole) => {
     if (typeof sessionToken !== 'string' || !sessionToken.trim()) {
         throw new AppError(400, 'Session token is required');
     }
@@ -65,6 +66,24 @@ const exchangeBetterAuthSession = async (sessionToken) => {
     }
     if (user.status === 'SUSPENDED') {
         throw new AppError(403, 'Your account has been suspended. Please contact HealLink support.');
+    }
+    const normalizedRequestedRole = typeof requestedRole === 'string'
+        ? requestedRole.trim().toUpperCase()
+        : '';
+    // Allow newly created Google OAuth users who chose "Doctor / Specialist"
+    // on the register page to receive the OPERATOR role (never ADMIN).
+    if (normalizedRequestedRole === 'OPERATOR' && user.role === 'USER') {
+        const createdAtMs = user.createdAt instanceof Date
+            ? user.createdAt.getTime()
+            : typeof user.createdAt === 'string'
+                ? new Date(user.createdAt).getTime()
+                : Number.NaN;
+        const isFreshAccount = Number.isFinite(createdAtMs) &&
+            Date.now() - createdAtMs <= OAUTH_ROLE_UPGRADE_WINDOW_MS;
+        if (isFreshAccount) {
+            user.role = 'OPERATOR';
+            await user.save();
+        }
     }
     return user;
 };

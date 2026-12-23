@@ -1,12 +1,32 @@
 import mongoose from 'mongoose';
 import env from './env.js';
+
+let cachedConnectionPromise: Promise<typeof mongoose> | null = null;
+
 const connectDB = async (): Promise<void> => {
-  try {
-    await mongoose.connect(env.DATABASE_URL);
-    console.log('MongoDB connected successfully');
-  } catch (error) {
-    console.error('MongoDB connection failed:', error);
-    throw error;
+  if (mongoose.connection.readyState === 1) {
+    return;
   }
+
+  if (!env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is not configured');
+  }
+
+  if (!cachedConnectionPromise) {
+    cachedConnectionPromise = mongoose
+      .connect(env.DATABASE_URL)
+      .then((conn) => {
+        console.log('MongoDB connected successfully');
+        return conn;
+      })
+      .catch((error) => {
+        cachedConnectionPromise = null;
+        console.error('MongoDB connection failed:', error);
+        throw error;
+      });
+  }
+
+  await cachedConnectionPromise;
 };
+
 export default connectDB;

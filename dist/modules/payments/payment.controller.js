@@ -30,11 +30,7 @@ const initiatePayment = async (req, res, next) => {
 };
 const handleSuccess = async (req, res, next) => {
     try {
-        const payload = getPayload(req);
-        const sessionId = String(req.query.session_id || req.body?.session_id || '');
-        const result = sessionId
-            ? await PaymentService.handleStripeSuccess(sessionId, payload.transactionId ? String(payload.transactionId) : undefined)
-            : await PaymentService.handleSslczSuccess(payload);
+        const result = await PaymentService.handleSslczSuccess(getPayload(req));
         res.redirect(302, result.redirectUrl);
     }
     catch (error) {

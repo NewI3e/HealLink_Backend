@@ -1,5 +1,6 @@
 import { isValidObjectId } from 'mongoose';
 import AppError from '../../errors/AppError.js';
+import { AppointmentService } from '../appointments/appointment.service.js';
 import { DoctorModel } from '../doctors/doctor.modeles.js';
 import { SLOT_DATE_REGEX, SLOT_MODES, SLOT_TIME_REGEX, SlotModel, } from './slot.modeles.js';
 const DEFAULT_LIMIT = 50;
@@ -126,6 +127,7 @@ const ensureNoOverlap = async (doctorId, date, startTime, endTime, excludeSlotId
     }
 };
 const getAllSlots = async (query = {}) => {
+    await AppointmentService.releaseExpiredAppointments();
     const filter = {};
     if (typeof query.doctorId === 'string' && query.doctorId.trim()) {
         filter.doctorId = ensureObjectId(query.doctorId, 'doctorId');

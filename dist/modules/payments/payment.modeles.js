@@ -1,5 +1,5 @@
 import { Schema, model, } from 'mongoose';
-export const PAYMENT_GATEWAYS = ['SSLCOMMERZ', 'STRIPE'];
+export const PAYMENT_GATEWAYS = ['SSLCOMMERZ'];
 export const PAYMENT_STATUSES = [
     'UNPAID',
     'PAID',

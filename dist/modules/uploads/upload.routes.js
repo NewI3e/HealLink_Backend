@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
@@ -7,8 +8,12 @@ import AppError from '../../errors/AppError.js';
 import { UploadController } from './upload.controller.js';
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024;
-const DOCUMENT_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'documents');
-fs.mkdirSync(DOCUMENT_UPLOAD_DIR, { recursive: true });
+// Vercel's /var/task bundle is read-only; use os.tmpdir() (/tmp) in serverless.
+const isServerlessRuntime = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+export const UPLOADS_BASE_DIR = isServerlessRuntime
+    ? path.join(os.tmpdir(), 'uploads')
+    : path.resolve(process.cwd(), 'uploads');
+const DOCUMENT_UPLOAD_DIR = path.join(UPLOADS_BASE_DIR, 'documents');
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1 },
@@ -37,7 +42,15 @@ const singleImage = (req, res, next) => {
 // disk and serve them from /uploads/documents.
 const documentUpload = multer({
     storage: multer.diskStorage({
-        destination: DOCUMENT_UPLOAD_DIR,
+        destination: (_req, _file, callback) => {
+            try {
+                fs.mkdirSync(DOCUMENT_UPLOAD_DIR, { recursive: true });
+                callback(null, DOCUMENT_UPLOAD_DIR);
+            }
+            catch (error) {
+                callback(error instanceof Error ? error : new Error('Failed to prepare upload directory'), DOCUMENT_UPLOAD_DIR);
+            }
+        },
         filename: (_req, _file, callback) => {
             callback(null, `license-${Date.now()}-${crypto.randomUUID()}.pdf`);
         },

@@ -11,12 +11,15 @@ import { APPOINTMENT_CODE_REGEX, APPOINTMENT_DATE_REGEX, APPOINTMENT_MODES, APPO
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Statuses that still hold a slot / count as an active appointment. */
+/**
+ * Statuses that still hold a slot and block another booking.
+ * Completed visits release their slot once the prescription / consultation
+ * is finished, so the specialist can reuse it and patients can book it again.
+ */
 const ACTIVE_STATUSES = [
     'PENDING',
     'CONFIRMED',
     'IN_PROGRESS',
-    'COMPLETED',
 ];
 const ALLOWED_TRANSITIONS = {
     PENDING: ['CONFIRMED', 'CANCELLED'],
@@ -454,6 +457,9 @@ const createAppointment = async (authUser, payload) => {
     }
     const input = ensurePayload(payload);
     const slotId = ensureObjectId(input.slotId, 'slotId');
+    const requestedMode = input.mode !== undefined && input.mode !== ''
+        ? resolveMode(input.mode, 'mode')
+        : null;
     const symptoms = resolveText(input.symptoms, 'symptoms', 1000);
     const notes = resolveText(input.notes, 'notes', 1000);
     const patient = await resolvePatientSnapshot(authUser, input.patient);
@@ -480,7 +486,7 @@ const createAppointment = async (authUser, payload) => {
     }
     const activeBooking = await AppointmentModel.findOne({
         slotId: slot._id,
-        status: { $ne: 'CANCELLED' },
+        status: { $in: ACTIVE_STATUSES },
     }).select('_id');
     if (activeBooking) {
         throw new AppError(409, 'This slot has already been booked');
@@ -522,7 +528,7 @@ const createAppointment = async (authUser, payload) => {
             date: slot.date,
             startTime: slot.startTime,
             endTime: slot.endTime,
-            mode: slot.mode,
+            mode: requestedMode ?? slot.mode,
             symptoms,
             notes,
             status: 'PENDING',
@@ -641,7 +647,8 @@ const applyStatusTransition = async (authUser, appointment, target, rawNote) => 
             note = `${note} — refund initiated`;
     }
     await appointment.save();
-    if (target === 'CANCELLED') {
+    // Cancelled and completed visits no longer occupy the consultation window.
+    if (target === 'CANCELLED' || target === 'COMPLETED') {
         await releaseSlotIfUnused(appointment.slotId);
     }
     await recordHistory(appointment._id.toString(), target, note, authUser.id, role);
@@ -681,13 +688,20 @@ const updateAppointment = async (authUser, id, payload) => {
     const note = resolveOptionalNote(input.note);
     const touchesPatientFields = input.symptoms !== undefined ||
         input.notes !== undefined ||
-        input.patient !== undefined;
+        input.patient !== undefined ||
+        input.mode !== undefined;
     if (touchesPatientFields) {
         if (authUser.role === 'OPERATOR') {
-            throw new AppError(403, 'Only the patient can edit symptoms, notes, or patient details');
+            throw new AppError(403, 'Only the patient can edit symptoms, notes, consultation mode, or patient details');
         }
         if (authUser.role === 'USER' && appointment.status !== 'PENDING') {
-            throw new AppError(400, 'Symptoms, notes, and patient details can only be edited while the appointment is PENDING');
+            throw new AppError(400, 'Symptoms, notes, consultation mode, and patient details can only be edited while the appointment is PENDING');
+        }
+        if (input.mode !== undefined) {
+            if (appointment.paymentStatus !== 'UNPAID') {
+                throw new AppError(400, 'Consultation mode can only be changed before payment is completed');
+            }
+            appointment.mode = resolveMode(input.mode, 'mode');
         }
         if (authUser.role === 'USER' && input.patient !== undefined) {
             appointment.set('patient', await resolvePatientSnapshot(authUser, input.patient));
@@ -794,7 +808,19 @@ const upsertPrescription = async (authUser, id, payload) => {
     appointment.set('medicines', medicines);
     appointment.fileUrl = fileUrl;
     appointment.issuedAt = issuedAt;
+    // Issuing a prescription concludes the clinical visit. Complete the
+    // appointment and release its consultation slot so it can be rebooked or
+    // managed again by the specialist.
+    const completesVisit = appointment.status === 'CONFIRMED' || appointment.status === 'IN_PROGRESS';
+    if (completesVisit) {
+        appointment.status = 'COMPLETED';
+        appointment.attended = true;
+        appointment.expiresAt = null;
+    }
     await appointment.save();
+    if (appointment.status === 'COMPLETED') {
+        await releaseSlotIfUnused(appointment.slotId);
+    }
     await recordHistory(appointment._id.toString(), appointment.status, isUpdate ? 'Prescription updated' : 'Prescription issued', authUser.id, authUser.role);
     return appointment;
 };
