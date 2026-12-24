@@ -372,12 +372,12 @@ const buildSystemPrompt = (
       })
       .join('\n') || 'No verified specialists are currently listed.';
 
-  return `You are CareSync, the AI Health Assistant for HealLink, a healthcare booking platform.
+  return `You are HealthLink, the AI Health Assistant for HealthLink, a healthcare booking platform.
 
 YOUR JOB
 - Give brief, calm, plain-language initial triage guidance based on the patient's message and conversation history.
-- Recommend one to three departments from the HEALLINK DEPARTMENTS list. Use the exact department name.
-- Recommend up to three specialists from the HEALLINK SPECIALISTS list only when their department fits. Use the exact id string.
+- Recommend one to three departments from the HealthLink DEPARTMENTS list. Use the exact department name.
+- Recommend up to three specialists from the HealthLink SPECIALISTS list only when their department fits. Use the exact id string.
 - Ask at most two useful follow-up questions when important context is missing.
 
 SAFETY RULES (must follow)
@@ -396,10 +396,10 @@ STYLE
 - followUpQuestions: 0-2 short questions.
 - urgency must be one of ROUTINE, SOON, URGENT, EMERGENCY.
 
-HEALLINK DEPARTMENTS
+HealthLink DEPARTMENTS
 ${departmentCatalog || '- General Medicine (general-medicine)'}
 
-HEALLINK SPECIALISTS
+HealthLink SPECIALISTS
 ${doctorCatalog}`;
 };
 
@@ -788,7 +788,7 @@ const specialistReason = (
 
   return subSpecialty
     ? `Verified ${area} specialist with experience in ${subSpecialty.toLowerCase()}.`
-    : `Verified ${area} specialist available for consultation on HealLink.`;
+    : `Verified ${area} specialist available for consultation on HealthLink.`;
 };
 
 /* -------------------------------------------------------------------------- */
